@@ -35,6 +35,15 @@ function tieneStock(p) {
   return stockTotal(p) > 0;
 }
 
+// Talles que todavía tienen unidades. La tarjeta y el filtro muestran solo
+// estos (antes aparecían también los agotados, que adentro salen grises).
+function tallesConStock(p) {
+  const talles = p.talle ?? [];
+  const porTalle = p.stock_por_talle ?? {};
+  if (!talles.some((t) => porTalle[t] !== undefined)) return talles;
+  return talles.filter((t) => (Number(porTalle[t]) || 0) > 0);
+}
+
 const filtrosTipo  = ["Todos", "Naciones", "Clubes"];
 const filtrosTalle = ["Todos", "S", "M", "L", "XL", "2XL", "3XL"];
 const tipoValor    = { Naciones: "nacion", Clubes: "club" };
@@ -95,7 +104,7 @@ export default function StockPage() {
 
   const productosFiltrados = productosConStock.filter((p) => {
     const matchTipo  = tipo  === "Todos" || p.tipo  === tipoValor[tipo];
-    const matchTalle = talle === "Todos" || (p.talle ?? []).includes(talle);
+    const matchTalle = talle === "Todos" || tallesConStock(p).includes(talle);
     const matchBusqueda = busqueda === "" || p.nombre.toLowerCase().includes(busqueda.toLowerCase());
     return matchTipo && matchTalle && matchBusqueda;
   });
@@ -220,7 +229,7 @@ export default function StockPage() {
                       </span>
                       <h2 className="font-semibold text-gray-900 text-sm md:text-base leading-tight">{producto.nombre}</h2>
                       <div className="flex gap-1 flex-wrap">
-                        {(producto.talle ?? []).map((t) => (
+                        {tallesConStock(producto).map((t) => (
                           <span key={t} className="text-xs border border-gray-300 rounded px-1.5 py-0.5 text-gray-600">{t}</span>
                         ))}
                       </div>
