@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { FaPlus, FaEdit, FaTrash, FaTimes, FaUpload, FaSpinner, FaPercentage } from "react-icons/fa";
+import { FaPlus, FaEdit, FaTrash, FaTimes, FaUpload, FaSpinner, FaPercentage, FaChevronLeft, FaChevronRight } from "react-icons/fa";
 
 const TALLES = ["S", "M", "L", "XL", "2XL", "3XL", "4XL"];
 const CATEGORIAS = ["local", "alternativa", "training"];
@@ -28,7 +28,7 @@ function stockTotal(p) {
   return talles.reduce((s, t) => s + (Number(porTalle[t]) || 0), 0);
 }
 
-function ImageUploader({ label, value, onChange }) {
+function ImageUploader({ label, value, onChange, onAntes, onDespues }) {
   const [subiendo, setSubiendo] = useState(false);
   const inputRef = useRef();
 
@@ -106,6 +106,25 @@ function ImageUploader({ label, value, onChange }) {
             >
               <FaTimes />
             </button>
+            {/* Flechas para cambiar el orden de las fotos */}
+            {onAntes && (
+              <button
+                type="button" title="Mover antes"
+                onClick={(e) => { e.stopPropagation(); onAntes(); }}
+                className="absolute bottom-1 left-1 bg-gray-900/80 text-white rounded-full w-7 h-7 flex items-center justify-center text-xs hover:bg-orange-500"
+              >
+                <FaChevronLeft />
+              </button>
+            )}
+            {onDespues && (
+              <button
+                type="button" title="Mover después"
+                onClick={(e) => { e.stopPropagation(); onDespues(); }}
+                className="absolute bottom-1 right-1 bg-gray-900/80 text-white rounded-full w-7 h-7 flex items-center justify-center text-xs hover:bg-orange-500"
+              >
+                <FaChevronRight />
+              </button>
+            )}
           </>
         ) : (
           <div className="flex flex-col items-center gap-1 text-gray-500">
@@ -200,6 +219,18 @@ export default function ProductoPanel({ tabla, titulo, seccion = "camiseta", var
       const sp = { ...p.stockPorTalle };
       delete sp[v];
       return { ...p, talle: p.talle.filter((x) => x !== v), stockPorTalle: sp };
+    });
+  }
+
+  // Las fotos en el orden en que se ven en la tienda: frente, espalda y las 4
+  // extras. Mover una foto la intercambia con la del lugar de al lado.
+  function moverImagen(i, dir) {
+    setForm((p) => {
+      const fotos = [p.imagen, p.imagenEspalda, ...[...(p.imagenesExtra ?? []), "", "", "", ""].slice(0, 4)];
+      const j = i + dir;
+      if (j < 0 || j >= fotos.length) return p;
+      [fotos[i], fotos[j]] = [fotos[j], fotos[i]];
+      return { ...p, imagen: fotos[0], imagenEspalda: fotos[1], imagenesExtra: fotos.slice(2) };
     });
   }
 
@@ -329,11 +360,14 @@ export default function ProductoPanel({ tabla, titulo, seccion = "camiseta", var
                   label="Imagen frente *"
                   value={form.imagen}
                   onChange={(url) => setForm(p => ({ ...p, imagen: url }))}
+                  onDespues={() => moverImagen(0, 1)}
                 />
                 <ImageUploader
                   label="Imagen espalda"
                   value={form.imagenEspalda}
                   onChange={(url) => setForm(p => ({ ...p, imagenEspalda: url }))}
+                  onAntes={() => moverImagen(1, -1)}
+                  onDespues={() => moverImagen(1, 1)}
                 />
               </div>
               <div className="flex flex-col gap-2">
@@ -349,6 +383,8 @@ export default function ProductoPanel({ tabla, titulo, seccion = "camiseta", var
                         next[i] = url;
                         return { ...p, imagenesExtra: next };
                       })}
+                      onAntes={() => moverImagen(i + 2, -1)}
+                      onDespues={i < 3 ? () => moverImagen(i + 2, 1) : undefined}
                     />
                   ))}
                 </div>
