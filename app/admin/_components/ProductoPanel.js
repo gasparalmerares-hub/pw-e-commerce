@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { FaPlus, FaEdit, FaTrash, FaTimes, FaUpload, FaSpinner, FaPercentage } from "react-icons/fa";
 
-const TALLES = ["S", "M", "L", "XL", "2XL", "3XL"];
+const TALLES = ["S", "M", "L", "XL", "2XL", "3XL", "4XL"];
 const CATEGORIAS = ["local", "alternativa", "training"];
 const TIPOS = ["nacion", "club"];
 

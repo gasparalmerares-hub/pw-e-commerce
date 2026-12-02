@@ -15,7 +15,7 @@ function formatearPrecio(precio) {
 }
 
 const filtrosTipo  = ["Todos", "Naciones", "Clubes"];
-const filtrosTalle = ["Todos", "S", "M", "L", "XL", "2XL", "3XL"];
+const filtrosTalle = ["Todos", "S", "M", "L", "XL", "2XL", "3XL", "4XL"];
 const tipoValor    = { Naciones: "nacion", Clubes: "club" };
 const badgeTipo    = { nacion: "bg-zinc-700 text-white", club: "bg-orange-500/20 text-orange-400" };
 
