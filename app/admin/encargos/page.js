@@ -5,6 +5,7 @@ import { FaSpinner, FaWhatsapp, FaDownload, FaTimes, FaCheck, FaImages } from "r
 import { personalizacionesDe } from "@/lib/personalizacion";
 import { armarImagenCamiseta } from "@/lib/imagenCamiseta";
 import { CARGA_ENCARGO, camisetasEnCarga, esPedidoMayorista } from "@/lib/mayorista";
+import { usdFletePorCamiseta } from "@/lib/encargoCostos";
 
 // Camisetas por encargo de los pedidos pagados, agrupadas según qué pasó con
 // el proveedor. El estado vive en cada item del pedido (ver /api/admin/encargos).
@@ -17,6 +18,10 @@ const PESTANAS = [
 function formatearFecha(iso) {
   return iso ? new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" }) : "";
 }
+
+const pesos = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("es-AR");
+const dolares = (n) => "USD " + (Number(n) || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const unidades = (fila) => Number(fila.item.cantidad) || 1;
 
 // Una fila por camiseta por encargo (catálogo y niños) de los pedidos pagados.
 // Los pedidos ya enviados o entregados no aparecen: ya se despacharon.
@@ -74,8 +79,20 @@ export default function EncargosPage() {
   const [ajusteDB,   setAjusteDB]   = useState("0");
   const [guardandoAjuste, setGuardandoAjuste] = useState(false);
   const [pedidosCarga, setPedidosCarga] = useState([]); // pedidos a medida mayoristas en la carga actual
+  // Cuánto pagó cada cliente, cuánto se deposita y cuándo, más el dólar de
+  // Naranja X y los costos por camiseta (ver /api/admin/encargos/plata)
+  const [plata,      setPlata]      = useState(null);
+
+  async function cargarPlata() {
+    try {
+      const res = await fetch(`/api/admin/encargos/plata?t=${Date.now()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok) setPlata(data);
+    } catch {}
+  }
 
   async function cargar() {
+    cargarPlata();
     try {
       const res = await fetch(`/api/admin/pedidos?t=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
@@ -97,6 +114,8 @@ export default function EncargosPage() {
       .then((r) => r.json())
       .then((d) => { const v = String(parseInt(d.carga_ajuste) || 0); setAjuste(v); setAjusteDB(v); })
       .catch(() => {});
+    // Solo al abrir la página
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function guardarAjuste() {
@@ -157,6 +176,11 @@ export default function EncargosPage() {
   const visibles     = filas.filter((f) => f.estado === pestana);
   const elegidas     = visibles.filter((f) => seleccion.has(f.key));
   const todasElegidas = visibles.length > 0 && elegidas.length === visibles.length;
+
+  // Camisetas por encargo de cada pedido (para aclarar cuando un pedido trae varias)
+  const camisetasPorPedido = new Map();
+  for (const f of filas) camisetasPorPedido.set(f.pedidoId, (camisetasPorPedido.get(f.pedidoId) ?? 0) + unidades(f));
+  const usdPorCamiseta = plata?.costos ? plata.costos.usdCamiseta + usdFletePorCamiseta(plata.costos) : null;
 
   function cambiarPestana(id) {
     setPestana(id);
@@ -315,6 +339,16 @@ export default function EncargosPage() {
         <p className="text-center text-gray-500 py-20">No hay camisetas en esta pestaña.</p>
       ) : (
         <>
+          {/* Dólares a comprar para las camisetas por encargar */}
+          {pestana === "por_encargar" && (
+            <DolaresEncargo
+              filas={elegidas.length ? elegidas : visibles}
+              seleccionadas={elegidas.length > 0}
+              plata={plata}
+              onGuardado={cargarPlata}
+            />
+          )}
+
           {/* Acciones */}
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <button onClick={alternarTodas} className="text-xs font-semibold px-3 py-2 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200">
@@ -388,6 +422,13 @@ export default function EncargosPage() {
                     {f.estado === "encargado" && ` · encargada el ${formatearFecha(f.item.encargo?.encargadoEl)}`}
                     {f.estado === "llego" && ` · llegó el ${formatearFecha(f.item.encargo?.llegoEl)}`}
                   </p>
+                  <LineaPlata pl={plata?.pedidos?.[f.pedidoId]} camisetas={camisetasPorPedido.get(f.pedidoId)} />
+                  {pestana === "por_encargar" && usdPorCamiseta && (
+                    <p className="text-xs text-gray-500">
+                      Dólares a comprar: <strong className="text-gray-800">{dolares(usdPorCamiseta * unidades(f))}</strong>
+                      {plata?.dolar && <> ({pesos(usdPorCamiseta * unidades(f) * plata.dolar.naranjax)} hoy)</>}
+                    </p>
+                  )}
                 </div>
               </label>
             ))}
@@ -431,6 +472,155 @@ export default function EncargosPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// Cómo pagó el cliente, cuánto se deposita y cuándo (datos de Mercado Pago;
+// "estimado" si MP no los informó y se calcularon con 4,33% y 18 días)
+function LineaPlata({ pl, camisetas }) {
+  if (!pl) return null;
+  const transferencia = pl.metodo === "Transferencia";
+  return (
+    <p className="text-xs text-gray-600 mt-0.5">
+      <span className={`font-semibold ${transferencia ? "text-green-700" : "text-blue-700"}`}>{pl.metodo}</span>
+      {" · "}Pagó <strong className="text-gray-900">{pesos(pl.total)}</strong> con envío
+      {camisetas > 1 && <span className="text-gray-400"> (pedido con {camisetas} camisetas)</span>}
+      {" · "}
+      {transferencia
+        ? <span className="text-green-700">ya está en tu cuenta</span>
+        : pl.acreditado
+          ? <>se acreditaron <strong className="text-gray-900">{pesos(pl.neto)}</strong> el {formatearFecha(pl.acreditacion)}</>
+          : <>te depositan <strong className="text-gray-900">{pesos(pl.neto)}</strong> el <strong className="text-gray-900">{formatearFecha(pl.acreditacion)}</strong></>}
+      {pl.estimado && <span className="text-gray-400"> (estimado)</span>}
+    </p>
+  );
+}
+
+// Cuántos dólares comprar hoy (al precio de Naranja X) para pagarle al
+// proveedor y, cuando llegue el pedido, el flete por kilo. Los dólares no
+// dependen de la cotización: el precio en pesos es solo de referencia.
+function DolaresEncargo({ filas, seleccionadas, plata, onGuardado }) {
+  const [editando,  setEditando]  = useState(null); // "dolar" | "costos"
+  const [precioNX,  setPrecioNX]  = useState("");
+  const [costos,    setCostos]    = useState(null);
+  const [guardando, setGuardando] = useState(false);
+
+  if (!plata?.costos) return null;
+  const c = plata.costos;
+  const camisetas = filas.reduce((s, f) => s + unidades(f), 0);
+  const usdProveedor = camisetas * c.usdCamiseta;
+  const usdFlete = camisetas * usdFletePorCamiseta(c);
+  const nx = plata.dolar?.naranjax ?? null;
+  const enPesos = (usd) => (nx ? pesos(usd * nx) : "—");
+  const diferencia = ((plata.calibracion.precio / plata.calibracion.mayorista - 1) * 100)
+    .toLocaleString("es-AR", { maximumFractionDigits: 1 });
+
+  async function guardar(clave, valor) {
+    setGuardando(true);
+    try {
+      const res = await fetch("/api/admin/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [clave]: JSON.stringify(valor) }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error ?? "No se pudo guardar");
+      setEditando(null);
+      await onGuardado();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const inputClass = "w-24 bg-gray-50 border border-gray-300 rounded-lg px-2 py-1 text-gray-900 text-sm focus:outline-none focus:border-orange-500";
+
+  return (
+    <section className="bg-white border border-gray-200 rounded-xl p-4 mb-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-bold text-gray-900">Dólares para encargar</h2>
+        <p className="text-xs text-gray-500">
+          {seleccionadas ? "Las" : "Todas las"} {camisetas} camiseta{camisetas !== 1 ? "s" : ""} {seleccionadas ? "seleccionadas" : "por encargar"}
+        </p>
+      </div>
+
+      <div className="mt-3 flex flex-col gap-1.5 text-sm">
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-600">Para pagarle al proveedor (1688)</span>
+          <span className="text-right"><strong className="text-gray-900">{dolares(usdProveedor)}</strong> <span className="text-gray-400">· {enPesos(usdProveedor)}</span></span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-600">Para el flete (se paga cuando llega)</span>
+          <span className="text-right"><strong className="text-gray-900">{dolares(usdFlete)}</strong> <span className="text-gray-400">· {enPesos(usdFlete)}</span></span>
+        </div>
+        <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5">
+          <span className="font-semibold text-gray-900">Comprar hoy en Naranja X</span>
+          <span className="text-right"><strong className="text-orange-600 text-base">{dolares(usdProveedor + usdFlete)}</strong> <span className="text-gray-500">· {enPesos(usdProveedor + usdFlete)}</span></span>
+        </div>
+      </div>
+
+      {/* Dólar Naranja X */}
+      <div className="mt-3 text-xs text-gray-500">
+        {plata.dolar ? (
+          <>
+            Dólar Naranja X hoy: <strong className="text-gray-800">{pesos(nx)}</strong>
+            {" "}(estimado con el oficial mayorista, {pesos(plata.dolar.mayorista)}, + {diferencia}%)
+            {editando !== "dolar" && (
+              <button onClick={() => { setPrecioNX(String(nx)); setEditando("dolar"); }} className="ml-2 underline text-gray-600 hover:text-gray-900">
+                Corregir
+              </button>
+            )}
+          </>
+        ) : (
+          <>No se pudo traer la cotización ahora. Los dólares a comprar están bien igual; solo falta el precio en pesos.</>
+        )}
+      </div>
+      {editando === "dolar" && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-gray-600">Precio de la app de Naranja X hoy: $</span>
+          <input type="number" value={precioNX} onChange={(e) => setPrecioNX(e.target.value)} className={inputClass} />
+          <button
+            onClick={() => guardar("dolar_naranjax", { precio: Number(precioNX), mayorista: plata.dolar.mayorista, fecha: new Date().toISOString().slice(0, 10) })}
+            disabled={guardando || !(Number(precioNX) > 0)}
+            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-orange-500 text-black hover:bg-orange-400 disabled:opacity-50"
+          >
+            {guardando ? "Guardando..." : "Guardar"}
+          </button>
+          <button onClick={() => setEditando(null)} className="text-xs text-gray-500 underline">Cancelar</button>
+        </div>
+      )}
+
+      {/* Costos por camiseta */}
+      <div className="mt-1 text-xs text-gray-500">
+        Por camiseta: {dolares(c.usdCamiseta)} en 1688 (con comisión) · {String(c.kgCamiseta).replace(".", ",")} kg × {dolares(c.usdKgFlete)} el kg = {dolares(usdFletePorCamiseta(c))} de flete
+        {editando !== "costos" && (
+          <button onClick={() => { setCostos({ ...c }); setEditando("costos"); }} className="ml-2 underline text-gray-600 hover:text-gray-900">
+            Cambiar
+          </button>
+        )}
+      </div>
+      {editando === "costos" && costos && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+          <label className="flex items-center gap-2">USD por camiseta en 1688
+            <input type="number" step="0.01" value={costos.usdCamiseta} onChange={(e) => setCostos({ ...costos, usdCamiseta: e.target.value })} className={inputClass} />
+          </label>
+          <label className="flex items-center gap-2">Kg por camiseta
+            <input type="number" step="0.01" value={costos.kgCamiseta} onChange={(e) => setCostos({ ...costos, kgCamiseta: e.target.value })} className={inputClass} />
+          </label>
+          <label className="flex items-center gap-2">USD del flete por kg
+            <input type="number" step="0.01" value={costos.usdKgFlete} onChange={(e) => setCostos({ ...costos, usdKgFlete: e.target.value })} className={inputClass} />
+          </label>
+          <button
+            onClick={() => guardar("costos_encargo", { usdCamiseta: Number(costos.usdCamiseta), kgCamiseta: Number(costos.kgCamiseta), usdKgFlete: Number(costos.usdKgFlete) })}
+            disabled={guardando}
+            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-orange-500 text-black hover:bg-orange-400 disabled:opacity-50"
+          >
+            {guardando ? "Guardando..." : "Guardar"}
+          </button>
+          <button onClick={() => setEditando(null)} className="text-xs text-gray-500 underline">Cancelar</button>
+        </div>
+      )}
+    </section>
   );
 }
 

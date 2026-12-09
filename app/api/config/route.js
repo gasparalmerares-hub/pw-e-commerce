@@ -10,7 +10,7 @@ const CACHE = { "Cache-Control": "public, s-maxage=300, max-age=300, stale-while
 export const revalidate = 300;
 
 // Datos internos del panel que también viven en configuracion y no son públicos
-const CLAVES_PRIVADAS = ["carritos_contactados", "carritos_mail_enviado", "codigos_descuento"];
+const CLAVES_PRIVADAS = ["carritos_contactados", "carritos_mail_enviado", "codigos_descuento", "costos_encargo", "dolar_naranjax"];
 
 export async function GET() {
   const { data, error } = await supabaseAdmin()
