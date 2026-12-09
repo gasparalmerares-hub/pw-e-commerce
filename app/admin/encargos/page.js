@@ -329,6 +329,17 @@ export default function EncargosPage() {
         })}
       </div>
 
+      {/* Dólares a comprar para las camisetas por encargar (aunque no haya,
+          para ver el dólar del día y cambiar los costos) */}
+      {pestana === "por_encargar" && !cargando && !error && (
+        <DolaresEncargo
+          filas={elegidas.length ? elegidas : visibles}
+          seleccionadas={elegidas.length > 0}
+          plata={plata}
+          onGuardado={cargarPlata}
+        />
+      )}
+
       {cargando ? (
         <div className="flex items-center justify-center py-20">
           <FaSpinner className="text-orange-500 text-3xl animate-spin" />
@@ -339,16 +350,6 @@ export default function EncargosPage() {
         <p className="text-center text-gray-500 py-20">No hay camisetas en esta pestaña.</p>
       ) : (
         <>
-          {/* Dólares a comprar para las camisetas por encargar */}
-          {pestana === "por_encargar" && (
-            <DolaresEncargo
-              filas={elegidas.length ? elegidas : visibles}
-              seleccionadas={elegidas.length > 0}
-              plata={plata}
-              onGuardado={cargarPlata}
-            />
-          )}
-
           {/* Acciones */}
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <button onClick={alternarTodas} className="text-xs font-semibold px-3 py-2 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200">
@@ -476,7 +477,7 @@ export default function EncargosPage() {
 }
 
 // Cómo pagó el cliente, cuánto se deposita y cuándo (datos de Mercado Pago;
-// "estimado" si MP no los informó y se calcularon con 4,33% y 18 días)
+// "estimado" si MP no los informó y se calcularon con 7,3% y 18 días)
 function LineaPlata({ pl, camisetas }) {
   if (!pl) return null;
   const transferencia = pl.metodo === "Transferencia";
