@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { FaSpinner, FaWhatsapp, FaDownload, FaTimes, FaCheck, FaImages } from "react-icons/fa";
+import { FaSpinner, FaWhatsapp, FaDownload, FaTimes, FaCheck, FaImages, FaFileInvoice, FaCopy } from "react-icons/fa";
+import { facturaPdf } from "@/lib/facturaPdf";
 import { personalizacionesDe } from "@/lib/personalizacion";
 import { armarImagenCamiseta } from "@/lib/imagenCamiseta";
 import { CARGA_ENCARGO, camisetasEnCarga, esPedidoMayorista } from "@/lib/mayorista";
@@ -82,6 +83,8 @@ export default function EncargosPage() {
   // Cuánto pagó cada cliente, cuánto se deposita y cuándo, más el dólar de
   // Naranja X y los costos por camiseta (ver /api/admin/encargos/plata)
   const [plata,      setPlata]      = useState(null);
+  // Ventana con la factura y los datos para la pre-alerta de BIO Trade
+  const [facturaDe,  setFacturaDe]  = useState(null); // cantidad de camisetas elegidas
 
   async function cargarPlata() {
     try {
@@ -357,6 +360,17 @@ export default function EncargosPage() {
             </button>
             <span className="text-xs text-gray-500 mr-auto">{elegidas.length} seleccionada{elegidas.length !== 1 ? "s" : ""}</span>
 
+            {(pestana === "por_encargar" || pestana === "encargado") && (
+              <BotonAccion
+                onClick={() => setFacturaDe(elegidas.reduce((n, f) => n + unidades(f), 0))}
+                disabled={!elegidas.length}
+                icon={FaFileInvoice}
+                secundario
+              >
+                Factura para BIO Trade
+              </BotonAccion>
+            )}
+
             {pestana === "por_encargar" && (
               <>
                 <BotonAccion onClick={prepararImagenes} disabled={!elegidas.length || preparando} icon={preparando ? FaSpinner : FaImages} spin={preparando}>
@@ -435,6 +449,14 @@ export default function EncargosPage() {
             ))}
           </div>
         </>
+      )}
+
+      {facturaDe != null && (
+        <FacturaBioTrade
+          cantidadInicial={facturaDe}
+          usdCamiseta={plata?.costos?.usdCamiseta ?? 9.64}
+          onCerrar={() => setFacturaDe(null)}
+        />
       )}
 
       {/* Imágenes listas para mandar al proveedor */}
@@ -622,6 +644,121 @@ function DolaresEncargo({ filas, seleccionadas, plata, onGuardado }) {
         </div>
       )}
     </section>
+  );
+}
+
+// ─── Pre-alerta de BIO Trade ──────────────────────────────────────────────────
+// Arma la factura en PDF (descripción, cantidad, precio unitario y total en USD)
+// y muestra lo que pide el formulario de "Nueva Pre-Alerta" en biotrade.com.ar,
+// con botón de copiar. BIO Trade no tiene una conexión oficial: la pre-alerta
+// se crea a mano en su página.
+
+const numeroAR = (n, dec = 2) => n.toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+// Acepta "125,30", "1.250,30" y también "125.30"
+function leerNumero(s) {
+  const t = String(s).trim().replace(/\s/g, "");
+  if (t.includes(",")) return Number(t.replace(/\./g, "").replace(",", "."));
+  return /^\d+\.\d{1,2}$/.test(t) ? Number(t) : Number(t.replace(/\./g, ""));
+}
+
+function Copiar({ texto }) {
+  const [ok, setOk] = useState(false);
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setOk(true);
+      setTimeout(() => setOk(false), 1500);
+    } catch {}
+  }
+  return (
+    <button type="button" onClick={copiar} title="Copiar"
+      className={`w-7 h-7 shrink-0 flex items-center justify-center rounded-lg ${ok ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500 hover:bg-orange-500 hover:text-black"}`}>
+      {ok ? <FaCheck className="text-xs" /> : <FaCopy className="text-xs" />}
+    </button>
+  );
+}
+
+function FacturaBioTrade({ cantidadInicial, usdCamiseta, onCerrar }) {
+  const [cantidad, setCantidad] = useState(String(cantidadInicial));
+  const [total, setTotal] = useState(numeroAR(cantidadInicial * usdCamiseta));
+
+  const cant = parseInt(cantidad) || 0;
+  const tot = leerNumero(total);
+  const valido = cant > 0 && Number.isFinite(tot) && tot > 0;
+
+  function descargar() {
+    if (!valido) return;
+    const url = URL.createObjectURL(facturaPdf({ cantidad: cant, totalUsd: tot }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `factura-1688-${cant}-camisetas.pdf`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  // Lo que pide el formulario de BIO Trade, en el mismo orden
+  const datos = [
+    ["Empresa de envío", "1688", "elegí “Otro” y escribí 1688"],
+    ["Tienda", "1688", "elegí “Otro” y escribí 1688"],
+    ["Valor en USD", valido ? numeroAR(tot) : "—"],
+    ["Producto", "Camisetas de rugby"],
+    ["Cantidad", String(cant || "—")],
+    ["Instrucciones", "Camisetas réplica"],
+    ["Bodega destino", "China (Aéreo)", null, false],
+    ["Tipo de envío", "Aéreo", null, false],
+  ];
+
+  return (
+    <div className="fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center sm:px-4">
+      <div className="bg-white w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl">
+        <div className="flex items-center justify-between p-4 border-b border-gray-200">
+          <h2 className="font-bold text-gray-900">Pre-alerta de BIO Trade</h2>
+          <button onClick={onCerrar} className="text-gray-500 hover:text-gray-900"><FaTimes /></button>
+        </div>
+
+        <div className="p-4 flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1 text-xs text-gray-600">
+              Camisetas que compraste
+              <input type="number" min="1" value={cantidad} onChange={(e) => setCantidad(e.target.value)}
+                className="bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-orange-500" />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-gray-600">
+              Total pagado en 1688 (USD)
+              <input type="text" inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)}
+                className="bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-orange-500" />
+            </label>
+          </div>
+          {valido && (
+            <p className="text-xs text-gray-500 -mt-2">
+              Precio unitario: USD {numeroAR(tot / cant, 4)}. Corregí el total si 1688 te cobró otro número.
+            </p>
+          )}
+
+          <button onClick={descargar} disabled={!valido}
+            className="w-full flex items-center justify-center gap-2 bg-orange-500 text-black font-bold py-3 rounded-xl hover:bg-orange-400 disabled:opacity-50">
+            <FaDownload /> Descargar factura (PDF)
+          </button>
+
+          <div>
+            <p className="text-xs text-gray-500 font-medium mb-2">
+              En biotrade.com.ar → Pre-Alertas → Nueva, completá con esto (más el número de seguimiento de 1688):
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {datos.map(([label, valor, nota, copiable = true]) => (
+                <div key={label} className="flex items-center gap-2 text-sm">
+                  {copiable ? <Copiar texto={valor} /> : <span className="w-7 shrink-0" />}
+                  <span className="text-gray-500 shrink-0">{label}:</span>
+                  <span className="text-gray-900 font-medium">{valor}</span>
+                  {nota && <span className="text-xs text-gray-400 truncate">({nota})</span>}
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-gray-400 mt-2">Seguro: no. En “Adjuntar factura” subí el PDF que descargaste.</p>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
