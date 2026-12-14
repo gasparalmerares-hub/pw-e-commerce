@@ -10,8 +10,6 @@ import { PROVINCIAS, precioEnvioPara } from "@/lib/envio";
 import { textoPersonalizacion } from "@/lib/personalizacion";
 import PagoTarjeta, { MP_PUBLIC_KEY } from "@/components/PagoTarjeta";
 import { conCodigo, normalizarCodigo } from "@/lib/codigos";
-import { MAX_OBSERVACIONES } from "@/lib/miCorreoEnvio";
-
 const WHATSAPP_ADMIN = "5492216220145";
 
 function formatearPrecio(precio) {
@@ -544,18 +542,13 @@ export default function CheckoutPage() {
               </div>
 
               <Campo label="Observaciones">
-                {/* Lo mismo que acepta MiCorreo en el rótulo, así no hay que recortarla */}
                 <textarea
                   name="observaciones" value={form.observaciones}
                   onChange={handleChange}
-                  maxLength={MAX_OBSERVACIONES}
-                  placeholder="Timbre roto, dejar en portería"
-                  rows={2}
+                  placeholder="Timbre roto, dejar en portería, etc."
+                  rows={3}
                   className={`${inputClass} resize-none`}
                 />
-                <span className="text-xs text-gray-400 text-right">
-                  {form.observaciones.length}/{MAX_OBSERVACIONES}
-                </span>
               </Campo>
             </section>
 
