@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { FaSpinner, FaChevronDown, FaChevronUp, FaBox, FaTimes, FaCopy, FaCheck, FaSearch, FaWhatsapp, FaTruck } from "react-icons/fa";
 import { whatsappDe } from "@/lib/carritos";
-import { faltantesCorreo, paqueteDelPedido, numeroCorto } from "@/lib/miCorreoEnvio";
+import { faltantesCorreo, paqueteDelPedido, numeroCorto, notaDelCliente } from "@/lib/miCorreoEnvio";
 
 const ESTADOS = ["pendiente_transferencia", "pagado", "enviado", "entregado", "cancelado"];
 
@@ -230,10 +230,15 @@ function BotonMiCorreo({ pedido, estado, correo, onCargado, onError }) {
     e.stopPropagation();
     const p = paqueteDelPedido(pedido);
     const direccion = [pedido.calle, pedido.numero, pedido.piso && `Piso ${pedido.piso}`, pedido.departamento && `Dpto ${pedido.departamento}`].filter(Boolean).join(" ");
+    // La API de MiCorreo no tiene casillero de observaciones: hay que pegarla a mano
+    const nota = notaDelCliente(pedido);
     const ok = window.confirm(
       `¿Cargar este envío en MiCorreo?\n\n${pedido.nombre}\n${direccion}, ${pedido.localidad}, ${pedido.provincia} (CP ${pedido.codigo_postal})\n\n` +
       `${p.unidades} ${p.unidades === 1 ? "camiseta" : "camisetas"} · ${p.peso} g · ${p.largo} × ${p.ancho} × ${p.alto} cm\n` +
       `Valor declarado: $${p.valorDeclarado.toLocaleString("es-AR")}\n\n` +
+      (nota
+        ? `OJO, el cliente dejó una observación: "${nota}"\nCorreo no la recibe por la conexión: pegala en MiCorreo antes de pagar (tenés el botón de copiar en "Datos de envío").\n\n`
+        : "") +
       "Después lo pagás e imprimís la etiqueta en MiCorreo."
     );
     if (!ok) return;
@@ -276,6 +281,8 @@ function DatosEnvio({ pedido, estado, correo, onCargadoCorreo }) {
     ["Localidad",     pedido.localidad],
     ["Provincia",     pedido.provincia],
     ["Cód. Postal",   pedido.codigo_postal],
+    // Solo lo que escribió el cliente (sin parches ni marcas internas), para pegarlo en MiCorreo
+    ["Observaciones", notaDelCliente(pedido)],
   ].filter(([, v]) => v);
 
   const todo = campos.map(([l, v]) => `${l}: ${v}`).join("\n");
@@ -311,10 +318,11 @@ function DatosEnvio({ pedido, estado, correo, onCargadoCorreo }) {
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
         {campos.map(([label, valor]) => (
-          <div key={label} className="flex items-center gap-2 min-w-0">
+          <div key={label} className={`flex items-center gap-2 min-w-0 ${label === "Observaciones" ? "sm:col-span-2" : ""}`}>
             <BotonCopiar texto={String(valor)} />
             <span className="text-xs text-gray-500 shrink-0">{label}:</span>
-            <span className="text-xs text-gray-700 truncate">{valor}</span>
+            {/* La observación se ve entera (puede ser larga); el resto en una línea */}
+            <span className={`text-xs text-gray-700 ${label === "Observaciones" ? "break-words" : "truncate"}`}>{valor}</span>
           </div>
         ))}
       </div>
