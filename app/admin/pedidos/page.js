@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { FaSpinner, FaChevronDown, FaChevronUp, FaBox, FaTimes, FaCopy, FaCheck, FaSearch, FaWhatsapp, FaTruck } from "react-icons/fa";
 import { whatsappDe } from "@/lib/carritos";
-import { faltantesCorreo, paqueteDelPedido, numeroCorto, notaDelCliente } from "@/lib/miCorreoEnvio";
+import { faltantesCorreo, paqueteDelPedido, numeroCorto, notaDelCliente, MAX_OBSERVACIONES } from "@/lib/miCorreoEnvio";
 
 const ESTADOS = ["pendiente_transferencia", "pagado", "enviado", "entregado", "cancelado"];
 
@@ -237,7 +237,9 @@ function BotonMiCorreo({ pedido, estado, correo, onCargado, onError }) {
       `${p.unidades} ${p.unidades === 1 ? "camiseta" : "camisetas"} · ${p.peso} g · ${p.largo} × ${p.ancho} × ${p.alto} cm\n` +
       `Valor declarado: $${p.valorDeclarado.toLocaleString("es-AR")}\n\n` +
       (nota
-        ? `OJO, el cliente dejó una observación: "${nota}"\nCorreo no la recibe por la conexión: pegala en MiCorreo antes de pagar (tenés el botón de copiar en "Datos de envío").\n\n`
+        ? `OJO, el cliente dejó una observación: "${nota}"\nCorreo no la recibe por la conexión: pegala en MiCorreo antes de pagar (tenés el botón de copiar en "Datos de envío").` +
+          (nota.length > MAX_OBSERVACIONES ? `\nTiene ${nota.length} caracteres y MiCorreo acepta ${MAX_OBSERVACIONES}: acortala.` : "") +
+          "\n\n"
         : "") +
       "Después lo pagás e imprimís la etiqueta en MiCorreo."
     );
@@ -272,6 +274,7 @@ function BotonMiCorreo({ pedido, estado, correo, onCargado, onError }) {
 
 function DatosEnvio({ pedido, estado, correo, onCargadoCorreo }) {
   const [errorCorreo, setErrorCorreo] = useState(null);
+  const nota = notaDelCliente(pedido);
   const campos = [
     ["Nombre",        pedido.nombre],
     ["Email",         pedido.email],
@@ -282,7 +285,7 @@ function DatosEnvio({ pedido, estado, correo, onCargadoCorreo }) {
     ["Provincia",     pedido.provincia],
     ["Cód. Postal",   pedido.codigo_postal],
     // Solo lo que escribió el cliente (sin parches ni marcas internas), para pegarlo en MiCorreo
-    ["Observaciones", notaDelCliente(pedido)],
+    ["Observaciones", nota],
   ].filter(([, v]) => v);
 
   const todo = campos.map(([l, v]) => `${l}: ${v}`).join("\n");
@@ -326,6 +329,12 @@ function DatosEnvio({ pedido, estado, correo, onCargadoCorreo }) {
           </div>
         ))}
       </div>
+      {/* Pedidos de antes del límite del checkout: MiCorreo la cortaría al pegarla */}
+      {nota.length > MAX_OBSERVACIONES && (
+        <p className="text-xs text-yellow-700">
+          La observación tiene {nota.length} caracteres y MiCorreo acepta {MAX_OBSERVACIONES}: acortala al pegarla.
+        </p>
+      )}
     </div>
   );
 }
