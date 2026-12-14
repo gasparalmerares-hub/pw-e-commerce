@@ -28,6 +28,7 @@ export async function GET(request) {
     } catch (err) {
       estado.clavesOk = false;
       estado.error = err.message;
+      estado.intentos = err.intentos ?? null;
     }
     if (estado.clavesOk && estado.cuenta && estado.cuenta.ambiente === estado.ambiente) {
       try {

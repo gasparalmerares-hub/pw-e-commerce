@@ -99,7 +99,18 @@ export default function CorreoArgentino() {
                   : "."}
               </p>
             ) : (
-              <p className="text-xs text-red-600 mt-0.5">{estado.error}</p>
+              <>
+                <p className="text-xs text-red-600 mt-0.5">{estado.error}</p>
+                {estado.intentos?.length > 0 && (
+                  <ul className="text-xs text-gray-500 mt-1 flex flex-col gap-0.5">
+                    {estado.intentos.map((i) => (
+                      <li key={i.ambiente}>
+                        Servicio {i.ambiente === "prueba" ? "de prueba" : "real"}: {i.status ? `error ${i.status}` : "no respondió"}{i.detalle ? ` — ${i.detalle}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </Paso>
 
