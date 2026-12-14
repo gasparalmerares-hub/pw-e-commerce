@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { FaSpinner, FaSave } from "react-icons/fa";
 import { PROVINCIAS, parsePreciosProvincias } from "@/lib/envio";
 import CodigosDescuento from "../_components/CodigosDescuento";
+import CorreoArgentino from "../_components/CorreoArgentino";
 
 // Normaliza { provincia: "12000" } → string JSON estable, sin provincias vacías
 function serializarProvincias(obj) {
@@ -229,6 +230,7 @@ export default function ConfiguracionPage() {
       )}
 
       {!cargando && <CodigosDescuento />}
+      {!cargando && <CorreoArgentino />}
     </div>
   );
 }

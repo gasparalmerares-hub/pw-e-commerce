@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { FaSpinner, FaChevronDown, FaChevronUp, FaBox, FaTimes, FaCopy, FaCheck, FaSearch, FaWhatsapp } from "react-icons/fa";
+import { FaSpinner, FaChevronDown, FaChevronUp, FaBox, FaTimes, FaCopy, FaCheck, FaSearch, FaWhatsapp, FaTruck } from "react-icons/fa";
 import { whatsappDe } from "@/lib/carritos";
+import { faltantesCorreo, paqueteDelPedido, numeroCorto } from "@/lib/miCorreoEnvio";
 
 const ESTADOS = ["pendiente_transferencia", "pagado", "enviado", "entregado", "cancelado"];
 
@@ -37,7 +38,7 @@ function EstadoBadge({ estado }) {
   );
 }
 
-function PedidoCard({ pedido, onEstadoChange, onEliminar }) {
+function PedidoCard({ pedido, onEstadoChange, onEliminar, correo, onCargadoCorreo }) {
   const [abierto,     setAbierto]     = useState(false);
   const [guardando,   setGuardando]   = useState(false);
   const [eliminando,  setEliminando]  = useState(false);
@@ -140,7 +141,7 @@ function PedidoCard({ pedido, onEstadoChange, onEliminar }) {
 
           {/* Datos del comprador — cada uno con botón de copiar, en el mismo
               orden que los pide MiCorreo, para cargar el envío rápido */}
-          <DatosEnvio pedido={pedido} />
+          <DatosEnvio pedido={pedido} estado={estadoLocal} correo={correo} onCargadoCorreo={onCargadoCorreo} />
           {(pedido.payment_id || pedido.observaciones) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
               {pedido.payment_id && <Info label="Payment ID" value={pedido.payment_id} />}
@@ -205,7 +206,67 @@ function BotonCopiar({ texto, label = null, className = "" }) {
   );
 }
 
-function DatosEnvio({ pedido }) {
+// Botón "Enviar a MiCorreo": carga el envío en Correo Argentino con los datos
+// del cliente (ver lib/miCorreo.js). Aparece cuando la cuenta está conectada en
+// Configuración y el pedido está pagado. Después se paga e imprime en MiCorreo.
+function BotonMiCorreo({ pedido, estado, correo, onCargado, onError }) {
+  const [enviando, setEnviando] = useState(false);
+  if (!correo?.claves || !correo?.cuenta) return null;
+
+  const cargado = correo.envios?.[pedido.id];
+  if (cargado) {
+    return (
+      <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-100 text-green-700 text-xs font-semibold">
+        <FaCheck className="text-xs" />
+        En MiCorreo · N° {numeroCorto(pedido.id)}{cargado.ambiente === "prueba" ? " (prueba)" : ""}
+      </span>
+    );
+  }
+  if (!["pagado", "enviado"].includes(estado)) return null;
+
+  const faltan = faltantesCorreo(pedido);
+
+  async function enviar(e) {
+    e.stopPropagation();
+    const p = paqueteDelPedido(pedido);
+    const direccion = [pedido.calle, pedido.numero, pedido.piso && `Piso ${pedido.piso}`, pedido.departamento && `Dpto ${pedido.departamento}`].filter(Boolean).join(" ");
+    const ok = window.confirm(
+      `¿Cargar este envío en MiCorreo?\n\n${pedido.nombre}\n${direccion}, ${pedido.localidad}, ${pedido.provincia} (CP ${pedido.codigo_postal})\n\n` +
+      `${p.unidades} ${p.unidades === 1 ? "camiseta" : "camisetas"} · ${p.peso} g · ${p.largo} × ${p.ancho} × ${p.alto} cm\n` +
+      `Valor declarado: $${p.valorDeclarado.toLocaleString("es-AR")}\n\n` +
+      "Después lo pagás e imprimís la etiqueta en MiCorreo."
+    );
+    if (!ok) return;
+    setEnviando(true);
+    onError(null);
+    try {
+      const r = await fetch(`/api/admin/pedidos/${pedido.id}/correo`, { method: "POST" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "No se pudo cargar en MiCorreo.");
+      onCargado?.(pedido.id, { fecha: d.fecha, ambiente: d.ambiente });
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={enviar}
+      disabled={enviando || faltan.length > 0}
+      title={faltan.length ? `Para mandarlo a MiCorreo falta: ${faltan.join(", ")}` : "Carga el envío en MiCorreo con los datos del cliente"}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yellow-400 text-black text-xs font-semibold hover:bg-yellow-300 transition-colors disabled:opacity-50"
+    >
+      {enviando ? <FaSpinner className="animate-spin text-xs" /> : <FaTruck className="text-sm" />}
+      {enviando ? "Cargando…" : "Enviar a MiCorreo"}
+    </button>
+  );
+}
+
+function DatosEnvio({ pedido, estado, correo, onCargadoCorreo }) {
+  const [errorCorreo, setErrorCorreo] = useState(null);
   const campos = [
     ["Nombre",        pedido.nombre],
     ["Email",         pedido.email],
@@ -223,9 +284,9 @@ function DatosEnvio({ pedido }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-gray-500 font-medium">Datos de envío</p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {whatsapp && (
             <a
               href={`https://wa.me/${whatsapp}`}
@@ -239,8 +300,15 @@ function DatosEnvio({ pedido }) {
             </a>
           )}
           <BotonCopiar texto={todo} label="Copiar todo" />
+          <BotonMiCorreo pedido={pedido} estado={estado} correo={correo} onCargado={onCargadoCorreo} onError={setErrorCorreo} />
         </div>
       </div>
+      {errorCorreo && (
+        <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{errorCorreo}</p>
+      )}
+      {!errorCorreo && correo?.cuenta && ["pagado", "enviado"].includes(estado) && !correo.envios?.[pedido.id] && faltantesCorreo(pedido).length > 0 && (
+        <p className="text-xs text-yellow-700">Para mandarlo a MiCorreo falta: {faltantesCorreo(pedido).join(", ")}.</p>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
         {campos.map(([label, valor]) => (
           <div key={label} className="flex items-center gap-2 min-w-0">
@@ -270,6 +338,8 @@ export default function AdminPedidosPage() {
   const [filtro,          setFiltro]          = useState("todos");
   const [busqueda,        setBusqueda]        = useState("");
   const [ultimaActualiz,  setUltimaActualiz]  = useState(null);
+  // Conexión con Correo Argentino (botón "Enviar a MiCorreo" de cada pedido)
+  const [correo,          setCorreo]          = useState(null);
 
   async function fetchPedidos(silencioso = false) {
     if (!silencioso) setCargando(true);
@@ -287,6 +357,10 @@ export default function AdminPedidosPage() {
 
   useEffect(() => {
     fetchPedidos();
+    fetch(`/api/admin/correo?t=${Date.now()}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setCorreo)
+      .catch(() => {});
     // Polling cada 10 segundos para reflejar pagos de MP y nuevas transferencias
     const interval = setInterval(() => fetchPedidos(true), 10000);
     return () => clearInterval(interval);
@@ -294,6 +368,10 @@ export default function AdminPedidosPage() {
 
   function onEstadoChange(id, nuevoEstado) {
     setPedidos((prev) => prev.map((p) => p.id === id ? { ...p, estado: nuevoEstado } : p));
+  }
+
+  function onCargadoCorreo(id, dato) {
+    setCorreo((c) => (c ? { ...c, envios: { ...c.envios, [id]: dato } } : c));
   }
 
   function onEliminar(id) {
@@ -371,7 +449,7 @@ export default function AdminPedidosPage() {
       ) : (
         <div className="flex flex-col gap-3">
           {pedidosFiltrados.map((p) => (
-            <PedidoCard key={p.id} pedido={p} onEstadoChange={onEstadoChange} onEliminar={onEliminar} />
+            <PedidoCard key={p.id} pedido={p} onEstadoChange={onEstadoChange} onEliminar={onEliminar} correo={correo} onCargadoCorreo={onCargadoCorreo} />
           ))}
         </div>
       )}

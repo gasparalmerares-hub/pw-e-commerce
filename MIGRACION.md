@@ -49,6 +49,7 @@ Antes de mover nada, asegurate de tener cada valor guardado en un lugar seguro.
 | `NEXT_PUBLIC_URL` | `https://camisetaszeus.com` (sin www) |
 | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | Cuenta de Resend del cliente |
 | `META_CONVERSIONS_TOKEN` | Meta del cliente (solo si se usa) |
+| `MICORREO_USUARIO` / `MICORREO_CLAVE` | Los da Correo Argentino (API MiCorreo). `MICORREO_AMBIENTE` es opcional |
 | `CRON_SECRET` | Opcional |
 
 ## Paso 2 — Supabase
