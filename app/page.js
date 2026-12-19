@@ -322,7 +322,7 @@ export default function HomePage() {
               href="/catalogo"
               className="w-full sm:w-auto text-center bg-orange-500 text-black font-bold px-8 md:px-10 py-3.5 rounded-full text-base md:text-lg hover:bg-orange-400 transition-colors active:scale-95 shadow-lg shadow-orange-500/30"
             >
-              Catálogo completo
+              Catálogo completo <span className="block sm:inline">(pedidos por encargo)</span>
             </Link>
             <Link
               href="/guia-de-talles"
