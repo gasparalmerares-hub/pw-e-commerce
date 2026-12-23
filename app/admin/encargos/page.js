@@ -6,7 +6,9 @@ import { facturaPdf } from "@/lib/facturaPdf";
 import { personalizacionesDe } from "@/lib/personalizacion";
 import { armarImagenCamiseta } from "@/lib/imagenCamiseta";
 import { CARGA_ENCARGO, camisetasEnCarga, esPedidoMayorista } from "@/lib/mayorista";
-import { usdFletePorCamiseta } from "@/lib/encargoCostos";
+import { usdFletePorCamiseta, dolares } from "@/lib/encargoCostos";
+import { nombreImportacion, siguienteNumero } from "@/lib/importaciones";
+import Importaciones from "./Importaciones";
 
 // Camisetas por encargo de los pedidos pagados, agrupadas según qué pasó con
 // el proveedor. El estado vive en cada item del pedido (ver /api/admin/encargos).
@@ -14,6 +16,7 @@ const PESTANAS = [
   { id: "por_encargar", label: "Por encargar" },
   { id: "encargado",    label: "Encargadas"   },
   { id: "llego",        label: "Llegaron"     },
+  { id: "importaciones", label: "Importaciones" }, // cada tanda encargada, guardada con su nombre
 ];
 
 function formatearFecha(iso) {
@@ -21,7 +24,6 @@ function formatearFecha(iso) {
 }
 
 const pesos = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("es-AR");
-const dolares = (n) => "USD " + (Number(n) || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const unidades = (fila) => Number(fila.item.cantidad) || 1;
 
 // Una fila por camiseta por encargo (catálogo y niños) de los pedidos pagados.
@@ -85,6 +87,7 @@ export default function EncargosPage() {
   const [plata,      setPlata]      = useState(null);
   // Ventana con la factura y los datos para la pre-alerta de BIO Trade
   const [facturaDe,  setFacturaDe]  = useState(null); // cantidad de camisetas elegidas
+  const [importaciones, setImportaciones] = useState(null); // null = sin cargar (ver lib/importaciones.js)
 
   async function cargarPlata() {
     try {
@@ -94,8 +97,17 @@ export default function EncargosPage() {
     } catch {}
   }
 
+  async function cargarImportaciones() {
+    try {
+      const res = await fetch(`/api/admin/encargos/importaciones?t=${Date.now()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok) setImportaciones(data);
+    } catch {}
+  }
+
   async function cargar() {
     cargarPlata();
+    const listaImportaciones = cargarImportaciones();
     try {
       const res = await fetch(`/api/admin/pedidos?t=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
@@ -107,6 +119,7 @@ export default function EncargosPage() {
     } catch (err) {
       setError(err.message);
     } finally {
+      await listaImportaciones;
       setCargando(false);
     }
   }
@@ -202,14 +215,20 @@ export default function EncargosPage() {
     setSeleccion(todasElegidas ? new Set() : new Set(visibles.map((f) => f.key)));
   }
 
+  // Las que pasan de "Por encargar" a encargadas quedan guardadas juntas como
+  // la importación siguiente
+  const nombreNueva = importaciones ? nombreImportacion(siguienteNumero(importaciones)) : null;
+
   async function moverA(estado) {
     if (elegidas.length === 0) return;
+    const nuevaImportacion = pestana === "por_encargar" && estado === "encargado";
     setGuardando(true);
     try {
       const res = await fetch("/api/admin/encargos", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          nuevaImportacion,
           cambios: elegidas.map((f) => ({
             pedidoId: f.pedidoId, index: f.index, id: f.item.id, talle: f.item.talle, estado,
           })),
@@ -219,6 +238,7 @@ export default function EncargosPage() {
       setSeleccion(new Set());
       cerrarImagenes();
       await cargar();
+      if (nuevaImportacion) setPestana("importaciones");
     } catch (err) {
       alert(err.message);
     } finally {
@@ -317,7 +337,7 @@ export default function EncargosPage() {
       {/* Pestañas */}
       <div className="flex gap-2 mb-4 overflow-x-auto">
         {PESTANAS.map(({ id, label }) => {
-          const n = filas.filter((f) => f.estado === id).length;
+          const n = id === "importaciones" ? importaciones?.length ?? 0 : filas.filter((f) => f.estado === id).length;
           return (
             <button
               key={id}
@@ -349,6 +369,8 @@ export default function EncargosPage() {
         </div>
       ) : error ? (
         <p className="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg px-4 py-3">{error}</p>
+      ) : pestana === "importaciones" ? (
+        <Importaciones importaciones={importaciones} onGuardado={cargarImportaciones} />
       ) : visibles.length === 0 ? (
         <p className="text-center text-gray-500 py-20">No hay camisetas en esta pestaña.</p>
       ) : (
@@ -377,7 +399,7 @@ export default function EncargosPage() {
                   {preparando ? "Armando imágenes..." : "Preparar para el proveedor"}
                 </BotonAccion>
                 <BotonAccion onClick={() => moverA("encargado")} disabled={!elegidas.length || guardando} icon={FaCheck} secundario>
-                  Marcar como encargadas
+                  {nombreNueva ? `Encargadas: guardar como ${nombreNueva}` : "Marcar como encargadas"}
                 </BotonAccion>
               </>
             )}
@@ -435,6 +457,7 @@ export default function EncargosPage() {
                   <p className="text-xs text-gray-500 truncate">
                     {f.cliente ?? "—"} · pedido del {formatearFecha(f.fecha)}
                     {f.estado === "encargado" && ` · encargada el ${formatearFecha(f.item.encargo?.encargadoEl)}`}
+                    {f.item.encargo?.importacion && ` · ${nombreImportacion(f.item.encargo.importacion)}`}
                     {f.estado === "llego" && ` · llegó el ${formatearFecha(f.item.encargo?.llegoEl)}`}
                   </p>
                   <LineaPlata pl={plata?.pedidos?.[f.pedidoId]} camisetas={camisetasPorPedido.get(f.pedidoId)} />
@@ -488,7 +511,7 @@ export default function EncargosPage() {
                 disabled={guardando}
                 className="w-full flex items-center justify-center gap-2 border border-orange-500 text-orange-600 font-bold py-3 rounded-xl hover:bg-orange-50 disabled:opacity-50"
               >
-                <FaCheck /> Ya las mandé: marcarlas como encargadas
+                <FaCheck /> Ya las mandé: {nombreNueva ? `guardar como ${nombreNueva}` : "marcarlas como encargadas"}
               </button>
             </div>
           </div>

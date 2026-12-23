@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase";
+import { CLAVE_IMPORTACION } from "@/lib/importaciones";
 
 // Cacheamos 5 minutos en el edge + browser. La config (precio de envio,
 // precio de estampa) casi nunca cambia, asi que evitamos miles de hits
@@ -11,6 +12,7 @@ export const revalidate = 300;
 
 // Datos internos del panel que también viven en configuracion y no son públicos
 const CLAVES_PRIVADAS = ["carritos_contactados", "carritos_mail_enviado", "codigos_descuento", "costos_encargo", "dolar_naranjax", "micorreo_cuenta", "micorreo_envios"];
+const esPrivada = (clave) => CLAVES_PRIVADAS.includes(clave) || clave.startsWith(CLAVE_IMPORTACION);
 
 export async function GET() {
   const { data, error } = await supabaseAdmin()
@@ -23,7 +25,7 @@ export async function GET() {
   }
 
   const config = Object.fromEntries((data ?? [])
-    .filter(({ clave }) => !CLAVES_PRIVADAS.includes(clave))
+    .filter(({ clave }) => !esPrivada(clave))
     .map(({ clave, valor }) => [clave, valor]));
   return Response.json(config, { headers: CACHE });
 }
