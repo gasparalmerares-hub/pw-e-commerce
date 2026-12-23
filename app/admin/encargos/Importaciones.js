@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FaChevronDown } from "react-icons/fa";
+import { FaChevronDown, FaFileInvoice } from "react-icons/fa";
 import { dolares } from "@/lib/encargoCostos";
 import { nombreImportacion, dolaresImportacion, MAX_OBSERVACION } from "@/lib/importaciones";
 
@@ -9,7 +9,8 @@ const fechaCorta = (iso) => (iso ? new Date(iso).toLocaleDateString("es-AR", { d
 
 // Pestaña "Importaciones": qué camisetas vienen en cada una y de quién son,
 // cuántos dólares separar y las observaciones (ver lib/importaciones.js).
-export default function Importaciones({ importaciones, onGuardado }) {
+// onFactura abre la ventana de la factura para BIO Trade (en page.js).
+export default function Importaciones({ importaciones, onGuardado, onFactura }) {
   if (!importaciones) return <p className="text-center text-gray-500 py-20">No se pudieron cargar las importaciones. Actualizá la página.</p>;
   if (!importaciones.length) {
     return (
@@ -21,13 +22,13 @@ export default function Importaciones({ importaciones, onGuardado }) {
   return (
     <div className="flex flex-col gap-4">
       {importaciones.map((imp, i) => (
-        <Importacion key={imp.numero} imp={imp} abierta={i === 0} onGuardado={onGuardado} />
+        <Importacion key={imp.numero} imp={imp} abierta={i === 0} onGuardado={onGuardado} onFactura={onFactura} />
       ))}
     </div>
   );
 }
 
-function Importacion({ imp, abierta, onGuardado }) {
+function Importacion({ imp, abierta, onGuardado, onFactura }) {
   const [ver, setVer] = useState(abierta);
   const usd = dolaresImportacion(imp);
 
@@ -44,10 +45,20 @@ function Importacion({ imp, abierta, onGuardado }) {
         {dolares(usd.proveedor)} para 1688 + {dolares(usd.flete)} de flete (se paga cuando llega)
       </p>
 
-      <button onClick={() => setVer(!ver)} className="mt-3 flex items-center gap-2 text-sm font-semibold text-gray-700 hover:text-gray-900">
-        <FaChevronDown className={`text-xs transition-transform ${ver ? "rotate-180" : ""}`} />
-        {ver ? "Ocultar camisetas" : "Ver camisetas"}
-      </button>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <button onClick={() => setVer(!ver)} className="flex items-center gap-2 text-sm font-semibold text-gray-700 hover:text-gray-900">
+          <FaChevronDown className={`text-xs transition-transform ${ver ? "rotate-180" : ""}`} />
+          {ver ? "Ocultar camisetas" : "Ver camisetas"}
+        </button>
+        {usd.unidades > 0 && (
+          <button
+            onClick={() => onFactura({ cantidad: usd.unidades, usdCamiseta: imp.costos.usdCamiseta, nombre: nombreImportacion(imp.numero) })}
+            className="flex items-center gap-2 text-sm font-semibold px-3 py-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200"
+          >
+            <FaFileInvoice /> Factura para BIO Trade
+          </button>
+        )}
+      </div>
       {ver && (
         <ul className="mt-2 divide-y divide-gray-100 border-t border-gray-100">
           {imp.camisetas.map((c) => (

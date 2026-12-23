@@ -86,7 +86,7 @@ export default function EncargosPage() {
   // Naranja X y los costos por camiseta (ver /api/admin/encargos/plata)
   const [plata,      setPlata]      = useState(null);
   // Ventana con la factura y los datos para la pre-alerta de BIO Trade
-  const [facturaDe,  setFacturaDe]  = useState(null); // cantidad de camisetas elegidas
+  const [facturaDe,  setFacturaDe]  = useState(null); // { cantidad, usdCamiseta, nombre? }
   const [importaciones, setImportaciones] = useState(null); // null = sin cargar (ver lib/importaciones.js)
 
   async function cargarPlata() {
@@ -370,7 +370,7 @@ export default function EncargosPage() {
       ) : error ? (
         <p className="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg px-4 py-3">{error}</p>
       ) : pestana === "importaciones" ? (
-        <Importaciones importaciones={importaciones} onGuardado={cargarImportaciones} />
+        <Importaciones importaciones={importaciones} onGuardado={cargarImportaciones} onFactura={setFacturaDe} />
       ) : visibles.length === 0 ? (
         <p className="text-center text-gray-500 py-20">No hay camisetas en esta pestaña.</p>
       ) : (
@@ -384,7 +384,7 @@ export default function EncargosPage() {
 
             {(pestana === "por_encargar" || pestana === "encargado") && (
               <BotonAccion
-                onClick={() => setFacturaDe(elegidas.reduce((n, f) => n + unidades(f), 0))}
+                onClick={() => setFacturaDe({ cantidad: elegidas.reduce((n, f) => n + unidades(f), 0), usdCamiseta: plata?.costos?.usdCamiseta ?? 9.64 })}
                 disabled={!elegidas.length}
                 icon={FaFileInvoice}
                 secundario
@@ -474,10 +474,11 @@ export default function EncargosPage() {
         </>
       )}
 
-      {facturaDe != null && (
+      {facturaDe && (
         <FacturaBioTrade
-          cantidadInicial={facturaDe}
-          usdCamiseta={plata?.costos?.usdCamiseta ?? 9.64}
+          cantidadInicial={facturaDe.cantidad}
+          usdCamiseta={facturaDe.usdCamiseta}
+          nombre={facturaDe.nombre}
           onCerrar={() => setFacturaDe(null)}
         />
       )}
@@ -701,7 +702,8 @@ function Copiar({ texto }) {
   );
 }
 
-function FacturaBioTrade({ cantidadInicial, usdCamiseta, onCerrar }) {
+// nombre: el de la importación ("BIO47277 ZEUS 5"), si la factura es de una ya guardada
+function FacturaBioTrade({ cantidadInicial, usdCamiseta, nombre, onCerrar }) {
   const [cantidad, setCantidad] = useState(String(cantidadInicial));
   const [total, setTotal] = useState(numeroAR(cantidadInicial * usdCamiseta));
 
@@ -714,7 +716,7 @@ function FacturaBioTrade({ cantidadInicial, usdCamiseta, onCerrar }) {
     const url = URL.createObjectURL(facturaPdf({ cantidad: cant, totalUsd: tot }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `factura-1688-${cant}-camisetas.pdf`;
+    a.download = `${nombre ?? `factura-1688-${cant}-camisetas`}.pdf`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
@@ -735,7 +737,7 @@ function FacturaBioTrade({ cantidadInicial, usdCamiseta, onCerrar }) {
     <div className="fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center sm:px-4">
       <div className="bg-white w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between p-4 border-b border-gray-200">
-          <h2 className="font-bold text-gray-900">Pre-alerta de BIO Trade</h2>
+          <h2 className="font-bold text-gray-900">Pre-alerta de BIO Trade{nombre && ` · ${nombre}`}</h2>
           <button onClick={onCerrar} className="text-gray-500 hover:text-gray-900"><FaTimes /></button>
         </div>
 
